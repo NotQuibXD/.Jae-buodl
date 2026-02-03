@@ -1,0 +1,63 @@
+package me.bridge;
+
+import com.sun.net.httpserver.HttpServer;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+
+public class WhitelistBridge extends JavaPlugin {
+
+    @Override
+    public void onEnable() {
+        startHttpServer();
+        getLogger().info("WhitelistBridge enabled");
+    }
+
+    private void startHttpServer() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress(8765), 0);
+
+            server.createContext("/whitelist", exchange -> {
+                if (!exchange.getRequestMethod().equalsIgnoreCase("POST")) {
+                    exchange.sendResponseHeaders(405, -1);
+                    return;
+                }
+
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                String[] parts = body.split(",");
+
+                if (parts.length != 2) {
+                    exchange.sendResponseHeaders(400, -1);
+                    return;
+                }
+
+                String username = parts[0].trim();
+                String ip = parts[1].trim();
+
+                Bukkit.getScheduler().runTask(this, () -> {
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "whitelist add " + username);
+                    Bukkit.dispatchCommand(
+                            Bukkit.getConsoleSender(),
+                            "tellraw " + username +
+                                    " {\"text\":\"Server IP: " + ip + "\",\"color\":\"green\"}"
+                    );
+                });
+
+                byte[] response = "OK".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, response.length);
+                OutputStream os = exchange.getResponseBody();
+                os.write(response);
+                os.close();
+            });
+
+            server.start();
+            getLogger().info("HTTP server started on port 8765");
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
